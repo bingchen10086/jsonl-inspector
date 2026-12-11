@@ -94,7 +94,8 @@ fn parse_line(bytes : BytesView) -> Result[Json, FindingKind] {
   if text.trim().is_empty() {
     return Err(BlankLine)
   }
-  Ok(@json.parse(text)) catch {
+  let preserve_number_repr = true
+  Ok(@json.parse(text, preserve_number_repr~)) catch {
     _ => Err(InvalidJson)
   }
 }

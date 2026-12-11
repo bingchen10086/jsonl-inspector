@@ -28,6 +28,7 @@ priv enum ValueKind {
   NullKind
   BooleanKind
   NumberKind
+  IntegerKind
   StringKind
   ArrayKind
   ObjectKind
@@ -39,6 +40,7 @@ fn ValueKind::name(self : ValueKind) -> String {
     NullKind => "null"
     BooleanKind => "boolean"
     NumberKind => "number"
+    IntegerKind => "integer"
     StringKind => "string"
     ArrayKind => "array"
     ObjectKind => "object"
@@ -80,6 +82,7 @@ fn parse_type(value : Json, path : String) -> ValueKind raise SchemaError {
     String("null") => NullKind
     String("boolean") => BooleanKind
     String("number") => NumberKind
+    String("integer") => IntegerKind
     String("string") => StringKind
     String("array") => ArrayKind
     String("object") => ObjectKind
@@ -201,7 +204,12 @@ fn Rule::check(
     ObjectRule(..) => ObjectKind
     ArrayRule(_) => ArrayKind
   }
-  if actual != expected {
+  let matches = if expected == IntegerKind {
+    json_is_integer(value)
+  } else {
+    actual == expected
+  }
+  if !matches {
     violations.push(
       TypeMismatch(path~, expected=expected.name(), actual=actual.name()),
     )

@@ -23,6 +23,8 @@ moon run cmd/check -- --schema examples/people.schema.json examples/people.jsonl
 
 字段校验失败的记录报告为 `schema_violation`。`violations` 列出缺少的必填字段，或实际类型和预期类型不符的字段。每个 `path` 都使用 JSON Pointer，数组元素以索引定位。每条记录最多报告 64 个字段错误，超出时 `violations_truncated` 为 `true`。规则文件须为不超过 1 MiB 的 UTF-8 JSON，规则本身有错误时退出码为 `2`。
 
+`integer` 使用 JSON 中数字的原始十进制写法校验。比如 `1.0` 和 `1e2` 都通过，而 `9007199254740993.5` 不会因浮点舍入而通过。直接调用规则库时，可用 `@json.parse` 的 `preserve_number_repr` 参数保留同样的精度。
+
 ## 导出合格记录
 
 ```sh

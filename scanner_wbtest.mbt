@@ -97,7 +97,7 @@ test "record API preserves exact JSON bytes and emits results in input order" {
   assert_eq(first.line, 1L)
   assert_eq(first.byte_offset, 0L)
   assert_eq(first.bytes, b" 1.00e+2 ")
-  assert_true(first.value is Number(100.0, ..))
+  assert_true(first.value is Number(100.0, repr=Some("1.00e+2")))
   assert_eq(second.line, 2L)
   assert_eq(second.byte_offset, 11L)
   assert_eq(second.kind, InvalidJson)

@@ -104,3 +104,36 @@ test "validates array items with their index in the JSON Pointer" {
     MissingRequired(path="/1/active"),
   ])
 }
+
+///|
+test "integer constraints are exact even when doubles round or overflow" {
+  let schema = Schema::compile(
+    @json.parse(
+      (
+        #|{"type":"integer"}
+      ),
+    ),
+  )
+  let preserve_number_repr = true
+  for
+    token in [
+      "1.0", "-0.000", "1200e-2", "0.01e2", "9007199254740993", "1e9999999999999999999",
+      "0e-9999999999999999999",
+    ] {
+    let value = @json.parse(token, preserve_number_repr~)
+    assert_eq(schema.validate(value), [])
+  }
+  for
+    token in [
+      "1e-9999999999999999999", "9007199254740993.5", "1200e-3", "0.01e1",
+    ] {
+    let value = @json.parse(token, preserve_number_repr~)
+    assert_eq(schema.validate(value), [
+      TypeMismatch(path="", expected="integer", actual="number"),
+    ])
+  }
+  assert_eq(schema.validate(Json::number(42.0)), [])
+  assert_eq(schema.validate(Json::number(0.5)), [
+    TypeMismatch(path="", expected="integer", actual="number"),
+  ])
+}
