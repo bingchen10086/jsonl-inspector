@@ -1,0 +1,32 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "bingchen10086/jsonl-inspector/schema"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+
+// Errors
+pub suberror SchemaError {
+  InvalidSchema(path~ : String, reason~ : String)
+}
+pub fn SchemaError::describe(Self) -> String
+
+// Types and methods
+pub struct Schema {
+  // private fields
+}
+pub fn Schema::compile(@json.Json) -> Self raise SchemaError
+pub fn Schema::validate(Self, @json.Json) -> Array[Violation]
+
+#derive(Eq, @debug.Debug)
+pub enum Violation {
+  MissingRequired(path~ : String)
+  TypeMismatch(path~ : String, expected~ : String, actual~ : String)
+}
+
+// Type aliases
+
+// Traits
