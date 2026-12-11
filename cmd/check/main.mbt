@@ -15,10 +15,65 @@ fn emit_finding(finding : @inspector.Finding) -> Bool {
 }
 
 ///|
-fn check(path : String) -> Int32 raise @inspector.ScanError {
-  let fd = open_input(path)
+fn violation_json(violation : @schema.Violation) -> Json {
+  match violation {
+    @schema.MissingRequired(path~) =>
+      { "kind": "missing_required", "path": Json::string(path) }
+    @schema.TypeMismatch(path~, expected~, actual~) =>
+      {
+        "kind": "type_mismatch",
+        "path": Json::string(path),
+        "expected": Json::string(expected),
+        "actual": Json::string(actual),
+      }
+  }
+}
+
+///|
+priv struct Checker {
+  schema : @schema.Schema?
+  mut valid : Int64
+  mut invalid : Int64
+}
+
+///|
+fn Checker::handle(self : Checker, outcome : @inspector.RecordOutcome) -> Bool {
+  match outcome {
+    @inspector.Rejected(finding) => {
+      self.invalid += 1L
+      emit_finding(finding)
+    }
+    @inspector.Accepted(record) => {
+      if self.schema is Some(schema) {
+        let violations = schema.validate(record.value)
+        if !violations.is_empty() {
+          self.invalid += 1L
+          let report : Json = {
+            "type": "finding",
+            "line": integer_json(record.line),
+            "byte_offset": integer_json(record.byte_offset),
+            "kind": "schema_violation",
+            "violations": Json::array(violations.map(violation_json)),
+          }
+          return write_line(report.stringify())
+        }
+      }
+      self.valid += 1L
+      true
+    }
+  }
+}
+
+///|
+fn check(options : Options) -> Int32 raise {
+  let schema = match options.schema_path {
+    Some(path) => Some(load_schema(path))
+    None => None
+  }
+  let checker = { schema, valid: 0L, invalid: 0L, }
+  let fd = open_input(options.input)
   guard fd >= 0 else { return 2 }
-  defer (if path != "-" { close_input(fd) })
+  defer (if options.input != "-" { close_input(fd) })
   let scanner = @inspector.Scanner::new()
   let buffer = FixedArray::make(65_536, b'\x00')
   while true {
@@ -29,25 +84,24 @@ fn check(path : String) -> Int32 raise @inspector.ScanError {
     if count == 0 {
       break
     }
-    for finding in scanner.feed(chunk_view(buffer, count)) {
-      if !emit_finding(finding) {
+    for outcome in scanner.feed_records(chunk_view(buffer, count)) {
+      if !checker.handle(outcome) {
         return 2
       }
     }
   }
-  if scanner.finish() is Some(finding) && !emit_finding(finding) {
+  if scanner.finish_record() is Some(outcome) && !checker.handle(outcome) {
     return 2
   }
-  let counts = scanner.counts()
   let summary : Json = {
     "type": "summary",
-    "valid": integer_json(counts.valid),
-    "invalid": integer_json(counts.invalid),
+    "valid": integer_json(checker.valid),
+    "invalid": integer_json(checker.invalid),
   }
   if !write_line(summary.stringify()) {
     return 2
   }
-  if counts.invalid == 0L {
+  if checker.invalid == 0L {
     0
   } else {
     1
@@ -56,14 +110,24 @@ fn check(path : String) -> Int32 raise @inspector.ScanError {
 
 ///|
 fn main {
-  let usage = "Usage: jsonl-inspector <file|->"
   let status = match arguments()[:] {
     ["--help"] => if write_line(usage) { 0 } else { 2 }
-    [path] => check(path) catch { _ => 2 }
-    _ => {
-      write_error(usage)
-      2
-    }
+    args =>
+      check(parse_options(args)) catch {
+        InvalidArguments(reason) => {
+          write_error("jsonl-inspector: \{reason}\n\{usage}")
+          2
+        }
+        InvalidSchemaFile(reason) => {
+          write_error("jsonl-inspector: invalid schema: \{reason}")
+          2
+        }
+        FileError => 2
+        _ => {
+          write_error("jsonl-inspector: scan failed")
+          2
+        }
+      }
   }
   set_exit_code(status)
 }

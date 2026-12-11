@@ -1,5 +1,9 @@
 import {
   "bingchen10086/jsonl-inspector" @inspector,
+  "bingchen10086/jsonl-inspector/schema",
+  "moonbitlang/core/buffer",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/json",
 }
 
 pkgtype(kind: "executable")

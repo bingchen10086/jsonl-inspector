@@ -15,6 +15,14 @@ moon run cmd/check -- examples/mixed.jsonl
 
 退出码 `0` 表示全部有效，`1` 表示发现坏行，`2` 表示参数或 I/O 错误。
 
+## 校验字段
+
+```sh
+moon run cmd/check -- --schema examples/people.schema.json examples/people.jsonl
+```
+
+字段校验失败的记录报告为 `schema_violation`。`violations` 列出缺少的必填字段，或实际类型和预期类型不符的字段。每个 `path` 都使用 JSON Pointer。规则文件须为不超过 1 MiB 的 UTF-8 JSON，规则本身有错误时退出码为 `2`。
+
 CLI 每次读取最多 64 KiB。单条记录限 1 MiB，行末的 LF 或 CRLF 不计入字节限制。超限后丢弃该行剩余字节，在下一行恢复。空行、BOM、无效 UTF-8 和无效 JSON 均报告为坏行。末行可省略换行符。
 
 ## 库接口
