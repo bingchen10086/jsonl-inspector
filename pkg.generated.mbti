@@ -3,6 +3,7 @@ package "bingchen10086/jsonl-inspector"
 
 import {
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }
 
 // Values
@@ -37,12 +38,26 @@ pub enum FindingKind {
 }
 pub fn FindingKind::code(Self) -> String
 
+pub struct Record {
+  line : Int64
+  byte_offset : Int64
+  bytes : Bytes
+  value : @json.Json
+}
+
+pub enum RecordOutcome {
+  Accepted(Record)
+  Rejected(Finding)
+}
+
 pub struct Scanner {
   // private fields
 }
 pub fn Scanner::counts(Self) -> Counts
 pub fn Scanner::feed(Self, BytesView) -> Array[Finding] raise ScanError
+pub fn Scanner::feed_records(Self, BytesView) -> Array[RecordOutcome] raise ScanError
 pub fn Scanner::finish(Self) -> Finding?
+pub fn Scanner::finish_record(Self) -> RecordOutcome?
 pub fn Scanner::new(max_line_bytes? : Int32) -> Self raise ScanError
 
 // Type aliases

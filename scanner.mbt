@@ -28,6 +28,21 @@ pub struct Finding {
 }
 
 ///|
+/// A syntactically valid record. The bytes exclude the input line delimiter.
+pub struct Record {
+  line : Int64
+  byte_offset : Int64
+  bytes : Bytes
+  value : Json
+}
+
+///|
+pub enum RecordOutcome {
+  Accepted(Record)
+  Rejected(Finding)
+}
+
+///|
 #derive(Eq, Debug)
 pub struct Counts {
   valid : Int64
@@ -71,22 +86,23 @@ pub fn Scanner::new(
 }
 
 ///|
-fn validate_line(bytes : BytesView) -> FindingKind? {
+fn parse_line(bytes : BytesView) -> Result[Json, FindingKind] {
   if bytes is [b'\xEF', b'\xBB', b'\xBF', ..] {
-    return Some(ByteOrderMark)
+    return Err(ByteOrderMark)
   }
-  let text = @utf8.decode(bytes) catch { _ => return Some(InvalidUtf8) }
+  let text = @utf8.decode(bytes) catch { _ => return Err(InvalidUtf8) }
   if text.trim().is_empty() {
-    return Some(BlankLine)
+    return Err(BlankLine)
   }
-  ignore(@json.parse(text) catch { _ => return Some(InvalidJson) })
-  None
+  Ok(@json.parse(text)) catch {
+    _ => Err(InvalidJson)
+  }
 }
 
 ///|
-fn Scanner::complete_line(self : Scanner, terminated : Bool) -> Finding? {
-  let kind = if self.oversized {
-    Some(LineTooLong)
+fn Scanner::complete_line(self : Scanner, terminated : Bool) -> RecordOutcome {
+  let parsed = if self.oversized {
+    Err(LineTooLong)
   } else {
     let bytes = self.pending.to_bytes()
     let length = bytes.length()
@@ -96,9 +112,12 @@ fn Scanner::complete_line(self : Scanner, terminated : Bool) -> Finding? {
       length
     }
     if end > self.max_line_bytes {
-      Some(LineTooLong)
+      Err(LineTooLong)
     } else {
-      validate_line(bytes[:end])
+      parse_line(bytes[:end]).map(value => {
+        let raw = if end == length { bytes } else { bytes[:end].to_owned() }
+        (raw, value)
+      })
     }
   }
   let line = self.valid + self.invalid + 1L
@@ -106,32 +125,29 @@ fn Scanner::complete_line(self : Scanner, terminated : Bool) -> Finding? {
   self.pending.reset()
   self.oversized = false
   self.line_start = self.next_offset
-  match kind {
-    Some(kind) => {
+  match parsed {
+    Err(kind) => {
       self.invalid += 1L
-      Some({ line, byte_offset, kind, })
+      Rejected({ line, byte_offset, kind, })
     }
-    None => {
+    Ok((bytes, value)) => {
       self.valid += 1L
-      None
+      Accepted({ line, byte_offset, bytes, value, })
     }
   }
 }
 
 ///|
-/// Consume an arbitrary byte chunk and return findings in input order.
-pub fn Scanner::feed(
+fn Scanner::consume_chunk(
   self : Scanner,
   chunk : BytesView,
-) -> Array[Finding] raise ScanError {
+  consume : (RecordOutcome) -> Unit,
+) -> Unit raise ScanError {
   guard !self.finished else { raise InputAlreadyFinished }
-  let findings = []
   for byte in chunk {
     self.next_offset += 1L
     if byte == b'\n' {
-      if self.complete_line(true) is Some(finding) {
-        findings.push(finding)
-      }
+      consume(self.complete_line(true))
     } else if !self.oversized {
       let length = self.pending.length()
       // Keep one extra byte only when it could be the CR in a CRLF terminator.
@@ -144,12 +160,37 @@ pub fn Scanner::feed(
       }
     }
   }
+}
+
+///|
+/// Consume an arbitrary byte chunk and return findings in input order.
+pub fn Scanner::feed(
+  self : Scanner,
+  chunk : BytesView,
+) -> Array[Finding] raise ScanError {
+  let findings = []
+  self.consume_chunk(chunk, outcome => {
+    if outcome is Rejected(finding) {
+      findings.push(finding)
+    }
+  })
   findings
 }
 
 ///|
-/// Validate a final record that has no LF. Subsequent calls have no effect.
-pub fn Scanner::finish(self : Scanner) -> Finding? {
+/// Consume an arbitrary byte chunk and return all completed records and findings.
+pub fn Scanner::feed_records(
+  self : Scanner,
+  chunk : BytesView,
+) -> Array[RecordOutcome] raise ScanError {
+  let outcomes = []
+  self.consume_chunk(chunk, outcome => outcomes.push(outcome))
+  outcomes
+}
+
+///|
+/// Finish a final record that has no LF. Subsequent calls have no effect.
+pub fn Scanner::finish_record(self : Scanner) -> RecordOutcome? {
   if self.finished {
     return None
   }
@@ -157,7 +198,16 @@ pub fn Scanner::finish(self : Scanner) -> Finding? {
   if self.next_offset == self.line_start {
     None
   } else {
-    self.complete_line(false)
+    Some(self.complete_line(false))
+  }
+}
+
+///|
+/// Validate a final record that has no LF and return its syntax finding, if any.
+pub fn Scanner::finish(self : Scanner) -> Finding? {
+  match self.finish_record() {
+    Some(Rejected(finding)) => Some(finding)
+    _ => None
   }
 }
 

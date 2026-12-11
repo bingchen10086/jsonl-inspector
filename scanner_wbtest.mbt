@@ -86,3 +86,28 @@ test "deeply nested JSON is validated and a malformed record does not stop the s
   assert_eq(scanner.finish(), None)
   assert_eq(scanner.counts(), { valid: 2L, invalid: 1L, })
 }
+
+///|
+test "record API preserves exact JSON bytes and emits results in input order" {
+  let scanner = Scanner::new()
+  let outcomes = scanner.feed_records(b" 1.00e+2 \r\nnope\n")
+  guard outcomes is [Accepted(first), Rejected(second)] else {
+    fail("expected an accepted record followed by a syntax finding")
+  }
+  assert_eq(first.line, 1L)
+  assert_eq(first.byte_offset, 0L)
+  assert_eq(first.bytes, b" 1.00e+2 ")
+  assert_true(first.value is Number(100.0, ..))
+  assert_eq(second.line, 2L)
+  assert_eq(second.byte_offset, 11L)
+  assert_eq(second.kind, InvalidJson)
+  assert_eq(scanner.feed(b"null\ntrue"), [])
+  guard scanner.finish_record() is Some(Accepted(final_record)) else {
+    fail("expected the last unterminated record")
+  }
+  assert_eq(final_record.line, 4L)
+  assert_eq(final_record.byte_offset, 21L)
+  assert_eq(final_record.bytes, b"true")
+  assert_eq(first.bytes, b" 1.00e+2 ")
+  assert_eq(scanner.counts(), { valid: 3L, invalid: 1L, })
+}
