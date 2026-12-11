@@ -80,3 +80,27 @@ test "rejects repeated required names" {
   let result = Ok(Schema::compile(schema_json)) catch { error => Err(error) }
   assert_true(result is Err(InvalidSchema(path="/required/1", ..)))
 }
+
+///|
+test "validates array items with their index in the JSON Pointer" {
+  let schema = Schema::compile(
+    @json.parse(
+      (
+        #|{"type":"array","items":{"type":"object","required":["active"],"properties":{"active":{"type":"boolean"}}}}
+      ),
+    ),
+  )
+  let value = @json.parse(
+    (
+      #|[{"active":true},{},{"active":null},"empty"]
+    ),
+  )
+  assert_eq(schema.validate(value), [
+    MissingRequired(path="/1/active"),
+    TypeMismatch(path="/2/active", expected="boolean", actual="null"),
+    TypeMismatch(path="/3", expected="object", actual="string"),
+  ])
+  assert_eq(schema.validate(value, max_violations=1), [
+    MissingRequired(path="/1/active"),
+  ])
+}

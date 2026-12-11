@@ -21,7 +21,7 @@ moon run cmd/check -- examples/mixed.jsonl
 moon run cmd/check -- --schema examples/people.schema.json examples/people.jsonl
 ```
 
-字段校验失败的记录报告为 `schema_violation`。`violations` 列出缺少的必填字段，或实际类型和预期类型不符的字段。每个 `path` 都使用 JSON Pointer。规则文件须为不超过 1 MiB 的 UTF-8 JSON，规则本身有错误时退出码为 `2`。
+字段校验失败的记录报告为 `schema_violation`。`violations` 列出缺少的必填字段，或实际类型和预期类型不符的字段。每个 `path` 都使用 JSON Pointer，数组元素以索引定位。每条记录最多报告 64 个字段错误，超出时 `violations_truncated` 为 `true`。规则文件须为不超过 1 MiB 的 UTF-8 JSON，规则本身有错误时退出码为 `2`。
 
 ## 导出合格记录
 
@@ -39,7 +39,7 @@ CLI 每次读取最多 64 KiB。单条记录限 1 MiB，行末的 LF 或 CRLF �
 
 需要处理合格记录时，使用 `feed_records` 和 `finish_record`。两者按输入顺序返回记录和错误。合格记录包含解析后的 JSON、行号、行首字节位置，以及去掉行末换行符的原始字节。
 
-`schema` 包可编译含 `type`、`properties` 和 `required` 的 JSON Schema Draft 2020-12 子集。调用 `Schema::validate` 校验解析后的值。错误用 [JSON Pointer](https://www.rfc-editor.org/rfc/rfc6901.html) 标记字段位置。规则存在无法识别的关键字时，编译会报错。
+`schema` 包可编译含 `type`、`properties`、`required` 和 `items` 的 JSON Schema Draft 2020-12 子集。调用 `Schema::validate` 校验解析后的值。错误用 [JSON Pointer](https://www.rfc-editor.org/rfc/rfc6901.html) 标记字段位置。规则存在无法识别的关键字时，编译会报错。
 
 ## 许可证
 

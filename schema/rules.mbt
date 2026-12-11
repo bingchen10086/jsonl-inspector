@@ -61,6 +61,7 @@ fn kind_of(value : Json) -> ValueKind {
 priv enum Rule {
   Typed(ValueKind)
   ObjectRule(required~ : Array[String], properties~ : Array[(String, Rule)])
+  ArrayRule(Rule)
 }
 
 ///|
@@ -131,6 +132,7 @@ fn compile_rule(
   let kind = parse_type(type_value, type_path)
   let mut required = []
   let properties = []
+  let mut items = None
   for key, entry in fields {
     let keyword_path = child_path(path, key)
     match key {
@@ -160,6 +162,8 @@ fn compile_rule(
           )
         }
       }
+      "items" if kind == ArrayKind =>
+        items = Some(compile_rule(entry, keyword_path, depth + 1))
       _ =>
         raise InvalidSchema(
           path=keyword_path,
@@ -169,6 +173,8 @@ fn compile_rule(
   }
   if kind == ObjectKind {
     ObjectRule(required~, properties~)
+  } else if items is Some(item) {
+    ArrayRule(item)
   } else {
     Typed(kind)
   }
@@ -186,11 +192,14 @@ fn Rule::check(
   value : Json,
   path : String,
   violations : Array[Violation],
+  limit : Int32,
 ) -> Unit {
+  guard violations.length() < limit else { return }
   let actual = kind_of(value)
   let expected = match self {
     Typed(kind) => kind
     ObjectRule(..) => ObjectKind
+    ArrayRule(_) => ArrayKind
   }
   if actual != expected {
     violations.push(
@@ -198,25 +207,51 @@ fn Rule::check(
     )
     return
   }
-  if self is ObjectRule(required~, properties~) && value is Object(fields) {
-    for name in required {
-      if !fields.contains(name) {
-        violations.push(MissingRequired(path=child_path(path, name)))
+  match (self, value) {
+    (ObjectRule(required~, properties~), Object(fields)) => {
+      for name in required {
+        if !fields.contains(name) {
+          violations.push(MissingRequired(path=child_path(path, name)))
+          if violations.length() >= limit {
+            return
+          }
+        }
+      }
+      for field in properties {
+        let (name, rule) = field
+        if fields.get(name) is Some(value) {
+          rule.check(value, child_path(path, name), violations, limit)
+          if violations.length() >= limit {
+            return
+          }
+        }
       }
     }
-    for field in properties {
-      let (name, rule) = field
-      if fields.get(name) is Some(value) {
-        rule.check(value, child_path(path, name), violations)
+    (ArrayRule(rule), Array(values)) =>
+      for index, element in values {
+        rule.check(
+          element,
+          child_path(path, index.to_string()),
+          violations,
+          limit,
+        )
+        if violations.length() >= limit {
+          return
+        }
       }
-    }
+    _ => ()
   }
 }
 
 ///|
 /// Check one JSON value. Paths are JSON Pointers, with an empty pointer for the root.
-pub fn Schema::validate(self : Schema, value : Json) -> Array[Violation] {
+/// A non-positive limit returns an empty array.
+pub fn Schema::validate(
+  self : Schema,
+  value : Json,
+  max_violations~ : Int32 = 2_147_483_647,
+) -> Array[Violation] {
   let violations = []
-  self.root.check(value, "", violations)
+  self.root.check(value, "", violations, max_violations)
   violations
 }

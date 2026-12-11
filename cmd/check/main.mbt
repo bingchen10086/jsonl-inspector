@@ -38,6 +38,9 @@ priv struct Checker {
 }
 
 ///|
+let displayed_violation_limit = 64
+
+///|
 fn Checker::handle(self : Checker, outcome : @inspector.RecordOutcome) -> Bool {
   match outcome {
     @inspector.Rejected(finding) => {
@@ -46,15 +49,23 @@ fn Checker::handle(self : Checker, outcome : @inspector.RecordOutcome) -> Bool {
     }
     @inspector.Accepted(record) => {
       if self.schema is Some(schema) {
-        let violations = schema.validate(record.value)
+        let violations = schema.validate(
+          record.value,
+          max_violations=displayed_violation_limit + 1,
+        )
         if !violations.is_empty() {
           self.invalid += 1L
+          let truncated = violations.length() > displayed_violation_limit
+          if truncated {
+            ignore(violations.pop())
+          }
           let report : Json = {
             "type": "finding",
             "line": integer_json(record.line),
             "byte_offset": integer_json(record.byte_offset),
             "kind": "schema_violation",
             "violations": Json::array(violations.map(violation_json)),
+            "violations_truncated": Json::boolean(truncated),
           }
           return write_line(report.stringify())
         }

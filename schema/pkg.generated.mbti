@@ -19,7 +19,7 @@ pub struct Schema {
   // private fields
 }
 pub fn Schema::compile(@json.Json) -> Self raise SchemaError
-pub fn Schema::validate(Self, @json.Json) -> Array[Violation]
+pub fn Schema::validate(Self, @json.Json, max_violations? : Int32) -> Array[Violation]
 
 #derive(Eq, @debug.Debug)
 pub enum Violation {
