@@ -42,15 +42,18 @@ extern "js" fn chunk_view(dst : FixedArray[Byte], count : Int32) -> Bytes =
   #| (dst, count) => dst.subarray(0, count)
 
 ///|
-extern "js" fn write_line(line : String) -> Bool =
-  #| (line) => {
+extern "js" fn encode_line(line : String) -> Bytes =
+  #| (line) => Buffer.from(line + "\n", "utf8")
+
+///|
+extern "js" fn write_bytes(fd : Int32, bytes : Bytes) -> Bool =
+  #| (fd, bytes) => {
   #|   try {
   #|     const fs = process.getBuiltinModule("node:fs");
-  #|     const bytes = Buffer.from(line + "\n", "utf8");
   #|     let offset = 0;
   #|     while (offset < bytes.length) {
-  #|       const written = fs.writeSync(1, bytes, offset, bytes.length - offset);
-  #|       if (written === 0) throw new Error("could not write report");
+  #|       const written = fs.writeSync(fd, bytes, offset, bytes.length - offset);
+  #|       if (written === 0) throw new Error("could not write output");
   #|       offset += written;
   #|     }
   #|     return true;
@@ -59,3 +62,8 @@ extern "js" fn write_line(line : String) -> Bool =
   #|     return false;
   #|   }
   #| }
+
+///|
+fn write_line(line : String) -> Bool {
+  write_bytes(1, encode_line(line))
+}

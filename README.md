@@ -23,6 +23,14 @@ moon run cmd/check -- --schema examples/people.schema.json examples/people.jsonl
 
 字段校验失败的记录报告为 `schema_violation`。`violations` 列出缺少的必填字段，或实际类型和预期类型不符的字段。每个 `path` 都使用 JSON Pointer。规则文件须为不超过 1 MiB 的 UTF-8 JSON，规则本身有错误时退出码为 `2`。
 
+## 导出合格记录
+
+```sh
+moon run cmd/check -- --schema examples/people.schema.json --clean clean.jsonl examples/people.jsonl
+```
+
+`--clean` 将通过全部校验的记录写到一个新文件，保留原始 JSON 字节并统一使用 LF。坏行报告和汇总仍出现在标准输出。扫描完成后才把临时输出复制到目标位置，已有同名文件会报错。
+
 CLI 每次读取最多 64 KiB。单条记录限 1 MiB，行末的 LF 或 CRLF 不计入字节限制。超限后丢弃该行剩余字节，在下一行恢复。空行、BOM、无效 UTF-8 和无效 JSON 均报告为坏行。末行可省略换行符。
 
 ## 库接口

@@ -32,6 +32,7 @@ fn violation_json(violation : @schema.Violation) -> Json {
 ///|
 priv struct Checker {
   schema : @schema.Schema?
+  clean : CleanOutput?
   mut valid : Int64
   mut invalid : Int64
 }
@@ -59,7 +60,10 @@ fn Checker::handle(self : Checker, outcome : @inspector.RecordOutcome) -> Bool {
         }
       }
       self.valid += 1L
-      true
+      match self.clean {
+        Some(output) => write_clean_record(output, record.bytes)
+        None => true
+      }
     }
   }
 }
@@ -70,10 +74,19 @@ fn check(options : Options) -> Int32 raise {
     Some(path) => Some(load_schema(path))
     None => None
   }
-  let checker = { schema, valid: 0L, invalid: 0L, }
   let fd = open_input(options.input)
   guard fd >= 0 else { return 2 }
   defer (if options.input != "-" { close_input(fd) })
+  let clean = match options.clean_path {
+    Some(path) => {
+      let output = open_clean_output(path)
+      guard clean_output_is_open(output) else { return 2 }
+      Some(output)
+    }
+    None => None
+  }
+  defer (if clean is Some(output) { discard_clean_output(output) })
+  let checker = { schema, clean, valid: 0L, invalid: 0L, }
   let scanner = @inspector.Scanner::new()
   let buffer = FixedArray::make(65_536, b'\x00')
   while true {
@@ -91,6 +104,9 @@ fn check(options : Options) -> Int32 raise {
     }
   }
   if scanner.finish_record() is Some(outcome) && !checker.handle(outcome) {
+    return 2
+  }
+  if clean is Some(output) && !publish_clean_output(output) {
     return 2
   }
   let summary : Json = {
