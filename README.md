@@ -43,6 +43,16 @@ CLI 每次读取最多 64 KiB。单条记录限 1 MiB，行末的 LF 或 CRLF �
 
 `schema` 包可编译含 `type`、`properties`、`required` 和 `items` 的 JSON Schema Draft 2020-12 子集。调用 `Schema::validate` 校验解析后的值。错误用 [JSON Pointer](https://www.rfc-editor.org/rfc/rfc6901.html) 标记字段位置。规则存在无法识别的关键字时，编译会报错。
 
+## 验证
+
+```sh
+moon test
+moon build cmd/check
+node --test tests/cli.test.cjs
+```
+
+命令行测试验证数据导入后的输出字节、CI 的三种退出码，以及日志在遇到跨读取块的 UTF-8 字符、坏编码和超长行时的行为。测试也会模拟输入中途读取失败，检查临时输出是否清理。
+
 ## 许可证
 
 使用 [MIT 许可证](LICENSE)。
