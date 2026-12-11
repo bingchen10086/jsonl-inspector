@@ -39,7 +39,13 @@ pub struct Record {
 ///|
 pub enum RecordOutcome {
   Accepted(Record)
-  Rejected(Finding)
+  Rejected(Finding, detail~ : String?)
+}
+
+///|
+priv struct SyntaxIssue {
+  kind : FindingKind
+  detail : String?
 }
 
 ///|
@@ -86,24 +92,45 @@ pub fn Scanner::new(
 }
 
 ///|
-fn parse_line(bytes : BytesView) -> Result[Json, FindingKind] {
-  if bytes is [b'\xEF', b'\xBB', b'\xBF', ..] {
-    return Err(ByteOrderMark)
+fn brief_parse_error(error : @json.ParseError) -> String {
+  let message = error.to_string()
+  if message.length() <= 160 {
+    return message
   }
-  let text = @utf8.decode(bytes) catch { _ => return Err(InvalidUtf8) }
+  let shortened = StringBuilder()
+  let mut count = 0
+  for ch in message {
+    if count == 160 {
+      shortened.write_char('…')
+      break
+    }
+    shortened.write_char(ch)
+    count += 1
+  }
+  shortened.to_string()
+}
+
+///|
+fn parse_line(bytes : BytesView) -> Result[Json, SyntaxIssue] {
+  if bytes is [b'\xEF', b'\xBB', b'\xBF', ..] {
+    return Err({ kind: ByteOrderMark, detail: None, })
+  }
+  let text = @utf8.decode(bytes) catch {
+    _ => return Err({ kind: InvalidUtf8, detail: None, })
+  }
   if text.trim().is_empty() {
-    return Err(BlankLine)
+    return Err({ kind: BlankLine, detail: None, })
   }
   let preserve_number_repr = true
   Ok(@json.parse(text, preserve_number_repr~)) catch {
-    _ => Err(InvalidJson)
+    error => Err({ kind: InvalidJson, detail: Some(brief_parse_error(error)), })
   }
 }
 
 ///|
 fn Scanner::complete_line(self : Scanner, terminated : Bool) -> RecordOutcome {
   let parsed = if self.oversized {
-    Err(LineTooLong)
+    Err({ kind: LineTooLong, detail: None, })
   } else {
     let bytes = self.pending.to_bytes()
     let length = bytes.length()
@@ -113,7 +140,7 @@ fn Scanner::complete_line(self : Scanner, terminated : Bool) -> RecordOutcome {
       length
     }
     if end > self.max_line_bytes {
-      Err(LineTooLong)
+      Err({ kind: LineTooLong, detail: None, })
     } else {
       parse_line(bytes[:end]).map(value => {
         let raw = if end == length { bytes } else { bytes[:end].to_owned() }
@@ -127,9 +154,9 @@ fn Scanner::complete_line(self : Scanner, terminated : Bool) -> RecordOutcome {
   self.oversized = false
   self.line_start = self.next_offset
   match parsed {
-    Err(kind) => {
+    Err(issue) => {
       self.invalid += 1L
-      Rejected({ line, byte_offset, kind, })
+      Rejected({ line, byte_offset, kind: issue.kind, }, detail=issue.detail)
     }
     Ok((bytes, value)) => {
       self.valid += 1L
@@ -171,7 +198,7 @@ pub fn Scanner::feed(
 ) -> Array[Finding] raise ScanError {
   let findings = []
   self.consume_chunk(chunk, outcome => {
-    if outcome is Rejected(finding) {
+    if outcome is Rejected(finding, ..) {
       findings.push(finding)
     }
   })
@@ -207,7 +234,7 @@ pub fn Scanner::finish_record(self : Scanner) -> RecordOutcome? {
 /// Validate a final record that has no LF and return its syntax finding, if any.
 pub fn Scanner::finish(self : Scanner) -> Finding? {
   match self.finish_record() {
-    Some(Rejected(finding)) => Some(finding)
+    Some(Rejected(finding, ..)) => Some(finding)
     _ => None
   }
 }

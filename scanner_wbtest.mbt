@@ -91,7 +91,7 @@ test "deeply nested JSON is validated and a malformed record does not stop the s
 test "record API preserves exact JSON bytes and emits results in input order" {
   let scanner = Scanner::new()
   let outcomes = scanner.feed_records(b" 1.00e+2 \r\nnope\n")
-  guard outcomes is [Accepted(first), Rejected(second)] else {
+  guard outcomes is [Accepted(first), Rejected(second, detail=Some(detail))] else {
     fail("expected an accepted record followed by a syntax finding")
   }
   assert_eq(first.line, 1L)
@@ -101,6 +101,7 @@ test "record API preserves exact JSON bytes and emits results in input order" {
   assert_eq(second.line, 2L)
   assert_eq(second.byte_offset, 11L)
   assert_eq(second.kind, InvalidJson)
+  assert_true(detail.has_prefix("Invalid character"))
   assert_eq(scanner.feed(b"null\ntrue"), [])
   guard scanner.finish_record() is Some(Accepted(final_record)) else {
     fail("expected the last unterminated record")
@@ -110,4 +111,16 @@ test "record API preserves exact JSON bytes and emits results in input order" {
   assert_eq(final_record.bytes, b"true")
   assert_eq(first.bytes, b" 1.00e+2 ")
   assert_eq(scanner.counts(), { valid: 3L, invalid: 1L, })
+}
+
+///|
+test "reports an incomplete JSON record at end of input" {
+  let scanner = Scanner::new()
+  assert_eq(scanner.feed(b"{\"message\":"), [])
+  guard scanner.finish_record() is Some(Rejected(finding, detail=Some(detail))) else {
+    fail("expected a syntax finding with parser detail")
+  }
+  assert_eq(finding.line, 1L)
+  assert_eq(finding.byte_offset, 0L)
+  assert_eq(detail, "Unexpected end of file")
 }

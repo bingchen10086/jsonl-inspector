@@ -4,14 +4,17 @@ fn integer_json(value : Int64) -> Json {
 }
 
 ///|
-fn emit_finding(finding : @inspector.Finding) -> Bool {
-  let report : Json = {
-    "type": "finding",
-    "line": integer_json(finding.line),
-    "byte_offset": integer_json(finding.byte_offset),
-    "kind": Json::string(finding.kind.code()),
+fn emit_finding(finding : @inspector.Finding, detail : String?) -> Bool {
+  let fields = Map([
+    ("type", Json::string("finding")),
+    ("line", integer_json(finding.line)),
+    ("byte_offset", integer_json(finding.byte_offset)),
+    ("kind", Json::string(finding.kind.code())),
+  ])
+  if detail is Some(message) {
+    fields["detail"] = Json::string(message)
   }
-  write_line(report.stringify())
+  write_line(Json::object(fields).stringify())
 }
 
 ///|
@@ -43,9 +46,9 @@ let displayed_violation_limit = 64
 ///|
 fn Checker::handle(self : Checker, outcome : @inspector.RecordOutcome) -> Bool {
   match outcome {
-    @inspector.Rejected(finding) => {
+    @inspector.Rejected(finding, detail~) => {
       self.invalid += 1L
-      emit_finding(finding)
+      emit_finding(finding, detail)
     }
     @inspector.Accepted(record) => {
       if self.schema is Some(schema) {

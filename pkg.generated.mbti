@@ -47,7 +47,7 @@ pub struct Record {
 
 pub enum RecordOutcome {
   Accepted(Record)
-  Rejected(Finding)
+  Rejected(Finding, detail~ : String?)
 }
 
 pub struct Scanner {
