@@ -1,0 +1,26 @@
+# JSONL 巡检器
+
+逐行检查 JSON Lines 文件。CLI 会在标准输出报告坏行和扫描汇总，继续检查后续记录。MoonBit 库也可接收来自其他数据源的字节块。
+
+## 运行
+
+需要 [MoonBit 工具链](https://www.moonbitlang.com/download) 和 Node.js 22.3 或更新版本。在本目录运行：
+
+```sh
+moon test
+moon run cmd/check -- examples/mixed.jsonl
+```
+
+示例包含两条有效记录和一条损坏记录。也可传入 `-` 从标准输入读取。每个坏行对应一条 JSON 报告，`line` 从 1 起算，`byte_offset` 是从 0 起算的行首字节位置。扫描完成后输出 `summary`，给出有效行和无效行总数。
+
+退出码 `0` 表示全部有效，`1` 表示发现坏行，`2` 表示参数或 I/O 错误。
+
+CLI 每次读取最多 64 KiB。单条记录限 1 MiB，行末的 LF 或 CRLF 不计入字节限制。超限后丢弃该行剩余字节，在下一行恢复。空行、BOM、无效 UTF-8 和无效 JSON 均报告为坏行。末行可省略换行符。
+
+## 库接口
+
+调用 `Scanner::new()` 创建会话，对每块字节调用 `feed`，到达文件末尾时调用一次 `finish`。`counts` 返回已经处理完毕的记录数量。扫描器不要求调用方在换行符或 UTF-8 字符边界处分块。
+
+## 许可证
+
+使用 [MIT 许可证](LICENSE)。

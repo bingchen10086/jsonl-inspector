@@ -1,0 +1,7 @@
+import {
+  "bingchen10086/jsonl-inspector" @inspector,
+}
+
+pkgtype(kind: "executable")
+
+supported_targets = "js"

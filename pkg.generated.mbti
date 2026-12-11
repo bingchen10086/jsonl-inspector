@@ -1,0 +1,50 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "bingchen10086/jsonl-inspector"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+
+// Errors
+pub suberror ScanError {
+  InvalidLineLimit
+  InputAlreadyFinished
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct Counts {
+  valid : Int64
+  invalid : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub struct Finding {
+  line : Int64
+  byte_offset : Int64
+  kind : FindingKind
+}
+
+#derive(Eq, @debug.Debug)
+pub enum FindingKind {
+  BlankLine
+  ByteOrderMark
+  InvalidUtf8
+  InvalidJson
+  LineTooLong
+}
+pub fn FindingKind::code(Self) -> String
+
+pub struct Scanner {
+  // private fields
+}
+pub fn Scanner::counts(Self) -> Counts
+pub fn Scanner::feed(Self, BytesView) -> Array[Finding] raise ScanError
+pub fn Scanner::finish(Self) -> Finding?
+pub fn Scanner::new(max_line_bytes? : Int32) -> Self raise ScanError
+
+// Type aliases
+
+// Traits
