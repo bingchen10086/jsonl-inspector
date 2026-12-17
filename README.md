@@ -4,11 +4,19 @@
 
 ## 运行
 
-需要 [MoonBit 工具链](https://www.moonbitlang.com/download) 和 Node.js 22.3 或更新版本。在本目录运行：
+安装 [MoonBit 工具链](https://www.moonbitlang.com/download) 和 [Node.js](https://nodejs.org/) 22.3 或更新版本，然后获取源码并运行示例：
 
 ```sh
-moon test
+git clone https://github.com/bingchen10086/jsonl-inspector.git
+cd jsonl-inspector
 moon run cmd/check -- examples/mixed.jsonl
+```
+
+示例故意保留了一条坏数据。使用 LF 换行时，预期退出码为 `1`，输出如下：
+
+```jsonl
+{"type":"finding","line":2,"byte_offset":22,"kind":"invalid_json","detail":"Unexpected end of file"}
+{"type":"summary","valid":2,"invalid":1}
 ```
 
 示例包含两条有效记录和一条损坏记录。也可传入 `-` 从标准输入读取。每个坏行对应一条 JSON 报告，`line` 从 1 起算，`byte_offset` 是从 0 起算的行首字节位置。JSON 语法错误的 `detail` 会给出解析失败的原因，其中的行列按该条记录本身计算。扫描完成后输出 `summary`，给出有效行和无效行总数。
@@ -31,6 +39,15 @@ moon run cmd/check -- --schema examples/people.schema.json examples/people.jsonl
 moon run cmd/check -- --schema examples/people.schema.json --clean clean.jsonl examples/people.jsonl
 ```
 
+首次运行时，第 2 行缺少 `name` 且 `id` 类型错误，第 3 行 JSON 不完整。程序报告 2 条合格记录和 2 条坏行，退出码为 `1`。`clean.jsonl` 只包含第 1、4 行：
+
+```jsonl
+{"id":1,"name":"林"}
+{"id":4,"name":"周"}
+```
+
+运行 `moon run cmd/check -- --schema examples/people.schema.json clean.jsonl` 复查导出文件，预期汇总为 `valid=2`、`invalid=0`，退出码为 `0`。再次导出时请指定新的输出文件名。
+
 `--clean` 将通过全部校验的记录写到一个新文件，保留原始 JSON 字节并统一使用 LF。坏行报告和汇总仍出现在标准输出。扫描完成后才把临时输出复制到目标位置，已有同名文件会报错。
 
 CLI 每次读取最多 64 KiB。单条记录限 1 MiB，行末的 LF 或 CRLF 不计入字节限制。超限后丢弃该行剩余字节，在下一行恢复。空行、BOM、无效 UTF-8 和无效 JSON 均报告为坏行。末行可省略换行符。
@@ -45,9 +62,12 @@ CLI 每次读取最多 64 KiB。单条记录限 1 MiB，行末的 LF 或 CRLF �
 
 ## 验证
 
+[GitHub Actions](https://github.com/bingchen10086/jsonl-inspector/actions/workflows/ci.yml) 在推送和拉取请求时执行以下检查。也可以在仓库根目录逐条运行。
+
 ```sh
-moon test
+moon check
 moon build cmd/check
+moon test
 node --test tests/cli.test.cjs
 ```
 

@@ -1,0 +1,2 @@
+# Keep byte offsets in the documented examples identical across checkouts.
+examples/*.jsonl text eol=lf
